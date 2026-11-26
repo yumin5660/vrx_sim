@@ -6,6 +6,59 @@
 - 전 구간 launch 하나: `ros2 launch kaboat_vrx_bridge vrx_kaboat.launch.py` (기본 `mode:=-1` = Simulink 가 모드를 낼 때까지 대기, `search_color:=red|green|yellow`)
 - 2026-11-26 M6: 출발 → 종료 게이트 493.4 s, 전 구간 무접촉
 
+## 0. 받는 사람이 맞출 것
+
+같은 수업 환경(ROS 2 Humble + VRX 2.4.1 `humble` + 교수님 해양누리 월드 `term_project`)이 이미 있다는 전제.
+이 저장소 + MATLAB 파일 두 개(`term_project_script_1.m`, `term_project_simulink_1.slx`)를 받은 뒤 아래 넷을 맞춘다.
+안 맞추면 돌아는 가도 인지·통신이 어긋난다.
+
+### 0-1. 카메라 110° 광각 (월드 쪽 `TP_vrx_lite/make_wamv_term.sh`)
+
+교수님 원본은 640×360, HFOV 80°. 이 저장소의 인지 보정값(`kaboat_vrx_bridge/config/calib_vrx.yaml`)은 **1024×576, HFOV 110°(1.9198622 rad)** 기준
+(교수님께 카메라 모델 변경 허용 받음, 2026-11-25). `make_wamv_term.sh` 에서 네 군데를 고친다.
+
+```bash
+# 1) lite 판 해상도 (42행 근처)
+             CAM_W=1024 CAM_H=576 CAM_RATE=10 ;;      # 원래 CAM_W=640  CAM_H=360
+
+# 2) 해상도 블록 바로 뒤에 화각 변수 추가
+CAM_HFOV="${TP_CAM_HFOV:-1.9198622}"                    # 110°. 원래 값은 TP_CAM_HFOV=1.3962634
+
+# 3) URDF 를 만든 뒤 (OUT 에 쓰고 난 다음 줄) 화각 바꾸기
+sed -i "s|<horizontal_fov>1.3962634</horizontal_fov>|<horizontal_fov>${CAM_HFOV}</horizontal_fov>|" "$OUT"
+
+# 4) fx 계산에 같은 화각 쓰기
+FX=$(python3 -c "import math; print(round((${CAM_W}/2)/math.tan(${CAM_HFOV}/2), 1))")
+```
+
+고친 뒤 월드를 다시 띄우면(`run_haeyang.sh lite gui`) 배 모델이 다시 만들어진다. 시작 로그에 `카메라 : 1024x576 ... fx = 358.5` 가 찍히면 맞다.
+
+### 0-2. ROS_DOMAIN_ID = 11
+
+`term_project_script_1.m` 이 `ros_domain_id = '11'` 로 둔다 (교수님 스크립트 기본은 7).
+월드·launch 를 띄우는 **모든 터미널**에서 `export ROS_DOMAIN_ID=11` — 또는 스크립트 값을 자기 번호로 바꾼다. 둘이 다르면 Simulink 가 토픽을 못 본다.
+
+### 0-3. scikit-learn (도킹 검출 노드)
+
+도킹 노드가 `sklearn` 을 import 한다. launch 는 `~/capstone_ws/pylib` 를 `PYTHONPATH` 앞에 넣고 **`PYTHONNOUSERSITE=1`(사용자 site-packages 끔)** 으로 돈다.
+그래서 `pip install --user` 로 깐 것은 **안 보인다**. 반드시 이 폴더에:
+
+```bash
+pip3 install --target ~/capstone_ws/pylib scikit-learn==1.1.3
+```
+
+(시스템 scipy 1.8 · numpy 1.21 과 맞는 판. 빠지면 `vrx_docking_detector` 가 시작하자마자 죽고 도킹 구간에서 잠금이 안 됨)
+
+### 0-4. numpy 1.x
+
+`~/.local` 에 numpy 2.x 가 있으면 apt 의 `cv2` 가 import 에서 죽는다 (부표·탐색·표식 노드).
+launch 는 `PYTHONNOUSERSITE=1` 로 사용자 패키지를 꺼서 시스템 numpy(1.21)를 쓰므로 launch 안에서는 괜찮다.
+노드를 `ros2 run` 으로 따로 돌릴 때를 위해 `~/.local` 에도 1.x 로 맞춰 두는 게 안전하다:
+
+```bash
+pip3 install --user "numpy==1.24.4"
+```
+
 ## 1. 폴더 (2026-11-26 에 한 폴더로 모음)
 
 | 경로 | 무엇 | 원본? |
