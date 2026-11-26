@@ -1,0 +1,32 @@
+# docking_vrx.yaml — 원본 도킹 검출(docking_3bay_pc2_ransac_flight_ver2) 위에 덮어쓰는 VRX 값.
+# 입력은 수평으로 편 점군 /vrx/points_level (z = 평균 수면 위 높이, 2026-11-22 실측 수면 반사 띠 ≈ -1.0 ~ -0.2)
+#
+# 해양누리 도크 (make_haeyang_world.py):
+#   ⊔ 베이 셋, 베이 폭 8.0 m · 깊이 7.0 m · 벽 두께 0.6 m · 벽 높이 2.0 m, 입구 북 22.5 · 뒷벽 북 29.8
+#   베이 중심 동 -8.6 / 0 / +8.6, 개구부가 남쪽 → 배는 남쪽에서 북향으로 보고 검출
+# 실차 스테이션(포켓 폭 1~3 m, 격벽 돌출 0.5 m)보다 열 배 가까이 커서 크기 관련 값을 통째로 키운다.
+/**:
+  ros__parameters:
+    roi.x_min: 3.0
+    roi.x_max: 30.0          # 북 10 근처에서 뒷벽(북 29.8)까지 약 20 m. 배가 틀어져도 들도록 여유
+    roi.y_abs_max: 22.0      # 도크 전체 폭 ±13.2 m. 16 이면 배가 20° 틀어졌을 때 끝 베이가 잘려 탈락 (실측)
+    roi.z_min: -0.2          # 수면 반사 띠 위
+    roi.z_max: 3.5
+    ground.enable: true
+    ground.cell: 0.3
+    ground.z_wall_min: 1.2   # 셀 최고점이 이보다 높아야 벽 (벽 꼭대기 ≈ 1.6, 부표 꼭대기 ≈ 1.1)
+    accum.enable: true
+    accum.voxel: 0.10
+    accum.target_pts: 1000     # 2026-11-26: 1500 → 1000. 정지 중엔 선체 좌표 복셀이 ~1180 에서 포화 (M1 에서 막힘). 1000 은 게이트 뒤 ~50 s
+    ransac.iterations: 400
+    bay.wall_thr: 0.30       # 안쪽 벽 직선 인라이어 허용
+    bay.bin_w: 0.30
+    bay.pocket_depth_min: 1.5   # 격벽 돌출 7 m (원본 코드가 벽에서 3 m 까지만 봄 → 프로파일상 ≈ 3 m)
+    bay.width_min: 5.0       # 포켓 폭 ≈ 8.0 m
+    bay.width_max: 9.5
+    approach_dist: 9.0       # 안쪽 벽에서 입구(7.3 m) 앞 1.7 m 까지
+    stable.pos_tol: 0.5
+    stable.psi_tol: 5.0
+    stable.lock_duration: 1.0
+    active_mode: 4
+    viz.frame_id: wamv/wamv/base_link/lidar_wamv_sensor

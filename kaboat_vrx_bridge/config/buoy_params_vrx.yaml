@@ -1,0 +1,34 @@
+# buoy_params_vrx.yaml — 원본 buoy_params.yaml 위에 **덮어쓰는 값만** 둔다 (원본은 손대지 않음).
+# 로드 순서: 원본 buoy_params.yaml → 이 파일 → calib_vrx.yaml  (뒤가 앞을 덮어씀)
+#
+# 기준: VRX 텀프로젝트 월드 haeyangnuri, 배 wamv_term_lite
+#   라이다 lidar_wamv_link: base_link 기준 (0.7, 0, 1.9), 라이다에서 본 수면 z ≈ -2.05 (2026-11-22 실측)
+#   게이트 부표: 지름 1.5 m 구 (pose z 0.75), 게이트 폭 8.0 ~ 9.0 m
+#   → 라이다 기준 부표 z 범위 ≈ -2.05 ~ -0.55
+buoy_avoidance:
+  ros__parameters:
+    lidar_topic: /wamv/sensors/lidars/lidar_wamv_sensor/points
+    image_topic: /wamv/sensors/cameras/front_camera_sensor/optical/image_raw   # rgb8, 픽셀은 비광학 토픽과 같음
+
+    # ── LiDAR 클러스터링 (라이다가 실차보다 훨씬 높음 → z 문턱을 통째로 내린다) ──
+    max_range_m: 25.0
+    z_min_m: -1.2             # 수면(-2.05) 위 0.85 m 아래는 클러스터 전에 버림.
+                              # VRX 파도가 라이다에 맺혀 배 둘레에 지름 12~21 m 고리를 만들고(z -1.85 ~ -1.31 실측),
+                              # 부표가 그 고리에 붙어 크기 필터에 같이 버려졌음 → 부표 윗부분(-1.2 ~ -0.55)만 씀
+    z_max_m: 0.0
+    buoy_max_extent_m: 2.0    # 지름 1.5 m
+    buoy_top_max_z_m: -0.1    # 수면 위 약 1.95 m 보다 높은 것(도크 벽 2 m 등)은 버림
+    buoy_top_min_z_m: -0.9    # 꼭대기가 수면 위 1.15 m 는 넘어야 함 (부표 꼭대기 ≈ -0.55)
+    buoy_bottom_max_z_m: -0.9 # 잘린 하한(-1.2) 근처에서 시작해야 함
+    center_push_m: 0.4        # 보이는 반구 표면 → 구 중심 (반지름 0.75)
+
+    # ── 색 판정 ──
+    buoy_radius_m: 0.75
+
+    # ── 게이트 플래너 (해양누리 게이트 폭 8.0 / 9.0 m) ──
+    gate_min_width_m: 6.0
+    gate_max_width_m: 10.5
+    gate_nominal_width_m: 8.5
+    max_plan_range_m: 18.0
+    lookahead_m: 4.0
+    safety_radius_m: 1.5

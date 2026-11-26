@@ -1,0 +1,35 @@
+# cola_vrx.yaml — 원본 충돌회피(collision_avoidance_node_livox) 를 VRX WAM-V 에 맞춘 값.
+# 원본 auto_usv_pkg/launch/collision_avoidance.launch.py 의 COLA_PARAMS 를 출발점으로 크기·속도만 바꿈.
+# 입력은 수평으로 편 점군 /vrx/points_level (z = 평균 수면 위 높이)
+#
+# 해양누리 장애물 구간 (make_haeyang_world.py):
+#   부유 차단벽 본체 높이 0.55 m (수면 위 ≈ 0.5), 양 끝 돔 펜더 반지름 0.9 · 돔 부표 반지름 0.9,
+#   주황 기둥 반지름 0.6 · 높이 2 m, 가장 좁은 통로 7.20 m
+# WAM-V: 길이 4.9 · 폭 2.46 m (실차 배보다 훨씬 큼), 선회율 ≈ 12 °/s
+/**:
+  ros__parameters:
+    sys.rate_hz: 20.0
+    sys.sensor_timeout_sec: 0.5      # VRX 라이다 10 Hz
+    sys.active_mode: 3
+    sys.goal_timeout_sec: 0.0        # goal_ned 는 Simulink 가 낸다 — 무제한
+    robot.max_speed_m_s: 1.0
+    robot.max_yaw_rate_deg_s: 12.0   # 9주차 실측 WAM-V 선회율
+    robot.safety_radius_m: 1.8       # 선체 반폭 1.23 + 여유. 통로 7.2 m 의 반 3.6 보다 작아야 통과 가능
+    plan.sim_time_sec: 5.0           # MAX_RANGE = 1.0 × 5 + 2 = 7 m
+    plan.sim_steps: 25
+    plan.arc_count: 21
+    plan.hysteresis_margin: 0.10
+    plan.clearance_weight: 0.50
+    plan.clearance_scale_m: 2.0
+    plan.creep_scales: [0.6, 0.3]
+    plan.straight_reset_sec: 1.0
+    hold.clear_m: 2.5
+    hold.escape_speed_m_s: 0.4
+    lidar.ignore_radius_m: 1.5       # 원점 근처 무효점 · 자기 선체
+    lidar.min_height_m: -0.15        # 수면 반사 띠(≤ -0.2) 위. 차단벽 꼭대기(≈ +0.1)를 남긴다
+    lidar.max_height_m: 2.5
+    lidar.angle_half_fov_deg: 120.0
+    lidar.cluster_min_points: 3
+    lidar.cluster_max_gap_m: 0.6
+    lidar.ground_grid_m: 0.0
+    lidar.voxel_size_m: 0.15

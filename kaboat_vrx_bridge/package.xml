@@ -1,0 +1,24 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>kaboat_vrx_bridge</name>
+  <version>0.0.1</version>
+  <description>KABOAT buoy_avoidance_pkg 를 VRX 에 붙이는 어댑터 (상태 브리지, VRX 설정, 시험용 추종기)</description>
+  <maintainer email="noreply@example.com">kaboat_vrx</maintainer>
+  <license>MIT</license>
+
+  <buildtool_depend>ament_python</buildtool_depend>
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>nav_msgs</exec_depend>
+  <exec_depend>geometry_msgs</exec_depend>
+  <exec_depend>std_msgs</exec_depend>
+  <exec_depend>px4_msgs</exec_depend>
+  <exec_depend>buoy_avoidance_pkg</exec_depend>
+  <exec_depend>auto_usv_pkg</exec_depend>
+  <exec_depend>ugv_docking_pkg</exec_depend>
+  <exec_depend>sensor_msgs</exec_depend>
+
+  <export>
+    <build_type>ament_python</build_type>
+  </export>
+</package>

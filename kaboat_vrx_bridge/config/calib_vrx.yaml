@@ -1,0 +1,27 @@
+# calib_vrx.yaml — VRX wamv_term 전방 카메라 ↔ 3D 라이다. 보정이 아니라 **참값**(TF · camera_info) 그대로.
+#
+# 내부 — /wamv/sensors/cameras/front_camera_sensor/optical/camera_info (2026-11-22 실측)
+#   2026-11-25 광각화: 1024 x 576, HFOV 110°, fx = fy = 358.506, cx = 512, cy = 288, D = 0 (왜곡 없는 핀홀)
+#   (이전 640 x 360, HFOV 80°, fx 381.361 — 백업 calib_vrx.yaml.bak_20261125_hfov80)
+#
+# 노드는 cv2.fisheye(Kannala-Brandt) 모델만 쓴다:  r = f * theta * (1 + k1 θ² + k2 θ⁴ + k3 θ⁶ + k4 θ⁸)
+# 핀홀은 r = f * tan(theta) 이므로 tan 의 테일러 계수를 그대로 넣으면 코드를 안 고치고 핀홀이 된다:
+#   tan θ = θ + θ³/3 + 2θ⁵/15 + 17θ⁷/315 + 62θ⁹/2835 + ...
+#   → k = [1/3, 2/15, 17/315, 62/2835]
+#   이 카메라의 가장 바깥(화면 모서리, θ ≈ 43.9°)에서 오차 약 0.4 px.
+#
+# 외부 — TF lidar_wamv_link → front_camera_link_optical (2026-11-22 실측)
+#   회전 = 정확히 축 교환 [[0,-1,0],[0,0,-1],[1,0,0]] = 노드의 R_LIDAR_TO_OPTICAL_BASE → 보정 회전 0
+#   광학 프레임에서 본 라이다 원점 = (0.0, -0.3, -0.3): 좌우 0, 카메라보다 0.3 m 위, 0.3 m 뒤
+buoy_avoidance:
+  ros__parameters:
+    cam_width: 1024
+    cam_height: 576
+    cam_fx: 358.5063
+    cam_fy: 358.5063
+    cam_cx: 512.0
+    cam_cy: 288.0
+    cam_dist: [0.3311935, 0.1530537, 0.0002838, 0.0728628]   # tan θ 에 최소제곱 (θ ≤ 58.6°, 최대오차 0.12 px). 테일러 그대로면 모서리 7 px 오차
+    cam_rvec_correction: [0.0, 0.0, 0.0]
+    cam_tvec: [0.0, -0.3, -0.3]
+    cam_valid_radius_px: 1000.0      # 핀홀이라 원형 시야 제한 없음 (화면 사각형 검사만 남김)

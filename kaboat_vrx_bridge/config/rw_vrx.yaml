@@ -1,0 +1,44 @@
+# rw_vrx.yaml — NUC rolling_window_planner_pkg(원본 그대로, kaboat_nuc/) 를 VRX WAM-V 에 맞춘 값 (2026-11-26)
+# 원본 config/rw_planner.yaml 위에 덮어쓴다. 입력은 수평으로 편 점군 /vrx/points_level (z = 평균 수면 위 높이)
+#
+# 바꾼 까닭
+#   - 사각: VRX 라이다 세로 ±15°, 수면 위 2.05 m → 차단벽(수면 위 0.5 m)은 라이다에서 5.8 m 안, 돔(0.9 m)은 4.3 m 안에서
+#     점이 사라진다 (O1 시험 2026-11-25). 그 안쪽은 기억(tau_memory)으로 유지 → memory_inner_r 7.0
+#   - 크기: WAM-V 반폭 1.23 m (실선 0.35). 접촉 판정 = 기둥 중심 1.83 m = 표면 1.23 m. 가장 좁은 통로 7.20 m
+#   - 장애물 구간 38 × 40 m, 막다른 통로를 빠져나가려면 북쪽 24 m → window 50 m
+#   - 선회율 ≈ 12 °/s (9주차 실측)
+rw_planner:
+  ros__parameters:
+    sys.sensor_timeout_sec: 0.5
+    sys.cloud_timeout_sec: 0.5        # VRX 라이다 10 Hz
+    goal.source: topic                # /usv/state/goal_ned (vrx_simulink_bridge 가 goal_enu 에서 만듦)
+    goal.tolerance_m: 3.0
+
+    grid.size_m: 50.0
+    grid.resolution_m: 0.25
+    grid.memory_inner_r_m: 7.0
+    grid.visible_max_r_m: 25.0
+    grid.tau_memory_sec: 60.0
+
+    cost.inflate_radius_m: 1.6        # 반폭 1.23 + 0.37 → 7.2 m 통로에 4 m 자유폭
+    cost.band_m: 1.2
+
+    goal_sel.goal_search_r_m: 4.0
+
+    follow.lookahead_m: 4.0           # 길이 4.9 m 배
+    follow.max_speed_m_s: 1.0         # cola_vrx.yaml 과 같음
+    follow.min_speed_m_s: 0.3
+    follow.slow_radius_m: 5.0
+    follow.max_yaw_rate_deg_s: 12.0
+
+    lidar.ignore_radius_m: 1.5        # 자기 선체 (cola_vrx 와 같음)
+    lidar.max_range_m: 25.0
+    lidar.min_height_m: -0.15         # 수면 반사 띠 위, 차단벽 꼭대기 남김 (cola_vrx 와 같음)
+    lidar.max_height_m: 2.5
+    lidar.voxel_size_m: 0.15
+    lidar.cluster_min_points: 3
+    lidar.cluster_max_gap_m: 0.6
+    lidar.offset_x_m: 0.70            # 라이다가 base_link 보다 0.70 m 앞 (wamv_term_lite.urdf)
+
+    debug.world_frame: world_enu
+    debug.publish_tf: false           # VRX TF 트리와 겹치지 않게

@@ -1,0 +1,86 @@
+# rolling window 국소 계획기 단독 시험 설정.
+# 런치 인자(planner, goal_source, goal_x, goal_y)가 이 파일 값을 덮어쓴다.
+rw_planner:
+  ros__parameters:
+    planner.type: astar            # astar | rrtstar  (런치 인자 planner:= 로 선택)
+    sys.control_rate_hz: 20.0      # /vfh/command 발행 주기
+    sys.plan_rate_hz: 2.0          # 재계획 주기
+    sys.sensor_timeout_sec: 0.5    # 위치/헤딩 끊김 판정 → 정지(u=0, oa_flag=False)
+    sys.cloud_timeout_sec: 0.5     # 클라우드 끊김 판정 → 정지
+
+    # 목표: topic = /usv/state/goal_ned (PX4 미션 현재 WP)
+    #       ned = (goal.x=N, goal.y=E) 고정 / relative = 시작 자세 기준 (전방 goal.x, 좌측 goal.y)
+    goal.source: topic
+    goal.x: 30.0
+    goal.y: 0.0
+    goal.tolerance_m: 2.0          # 도착 판정 → u=0 (topic 모드는 WP 가 바뀌면 재출발)
+    goal.timeout_sec: 0.0          # topic WP 유효시간, 0 = 무제한 (goal_ned 는 WP 바뀔 때만 옴)
+
+    grid.size_m: 30.0              # window 한 변 [m]
+    grid.resolution_m: 0.25
+    grid.hit_inc: 0.5              # 스캔 1회 맞을 때 신뢰도 증가
+    grid.occ_thresh: 0.5           # 이 이상이면 점유 (hit_inc 0.5 → 1회 관측으로 점유)
+    grid.tau_visible_sec: 1.5      # 보이는 링 안 셀 decay 시정수 (잔상 제거)
+    grid.tau_memory_sec: 30.0      # 사각/원거리 셀 decay 시정수 (기억)
+    grid.memory_inner_r_m: 3.0     # 이 반경 안은 사각으로 보고 기억 유지 (MID360 −7° 하한 → 2.5 m 안 점 없음)
+    grid.visible_max_r_m: 14.0     # 보이는 링 바깥 반경 (= lidar.max_range_m 권장)
+
+    cost.inflate_radius_m: 0.7     # 반폭 0.35 + 선회 시 선미 스윙 여유. 이 안은 통과 불가
+                                   # (11-11 bag: 1.2 는 코스 틈 2–3 m 를 막음, 0.5–0.7 에서 경로가 코스 안으로 들어옴)
+    cost.band_m: 0.8               # inflate 바깥 비용 증가 띠 폭 (1.5 는 좁은 코스에서 틈을 사실상 막음)
+    cost.band_weight: 3.0          # 띠 안 최대 추가 비용 (클수록 장애물에서 멀리)
+    cost.escape_penalty: 50.0      # inflate 안에서 출발 시 빠져나가는 셀 비용
+
+    goal_sel.exit_margin_cells: 2  # 출구 링 = 가장자리에서 이 셀만큼 안쪽
+    goal_sel.goal_search_r_m: 3.0  # WP 가 inflate 안이면 이 반경 안 가장 가까운 셀
+    goal_sel.exit_angle_weight_m: 3.0   # 출구 비용: WP 방위와 각도 차 가중 [m/rad]
+    goal_sel.exit_keep_weight_m: 2.0    # 출구 히스테리시스: 이전 출구 방위와 각도 차 가중 [m/rad]
+
+    rrt.max_iter: 2000
+    rrt.step_m: 1.5
+    rrt.radius_m: 3.0              # rewire 반경
+    rrt.goal_bias: 0.15
+    rrt.goal_tol_m: 0.75
+    rrt.time_budget_sec: 0.25      # 계획 1회 시간 상한
+    rrt.seed: -1                   # -1 = 무작위, ≥0 = 재현용 고정
+
+    replan.hysteresis: 0.2         # 새 경로 점수가 20% 이상 좋을 때만 교체
+    replan.commit_while_valid: true  # 이전 경로가 막히지 않았으면 재계획 생략
+    replan.max_commit_sec: 3.0     # 그래도 이 주기마다 한 번은 새 경로와 비교
+    replan.min_remaining_m: 5.0    # 출구 경로 남은 길이가 이보다 짧으면 새로 계획
+    replan.goal_change_m: 1.0      # WP 가 이만큼 바뀌면 이전 경로 폐기
+
+    post.smooth_iters: 3           # Chaikin 반복 (0 = 다듬기 없음)
+    post.resample_m: 0.25
+
+    follow.lookahead_m: 2.5        # pure pursuit lookahead
+    follow.max_speed_m_s: 0.7      # collision_avoidance 런치와 같은 값
+    follow.min_speed_m_s: 0.25
+    follow.slow_heading_err_deg: 60.0   # 헤딩 오차가 이 이상이면 min_speed
+    follow.slow_radius_m: 4.0      # WP 접근 감속 반경
+    follow.max_yaw_rate_deg_s: 60.0     # 명령 방위 변화율 제한
+
+    # 라이다 필터 (collision_avoidance 런치 값 기준, FOV 는 360°)
+    lidar.ignore_radius_m: 0.5
+    lidar.max_range_m: 14.0
+    lidar.min_height_m: -0.3       # 사용자 권장값. −0.1 은 낮은 부표 줄을 대부분 버림 (11-11 bag 경계점 z −0.6~−0.1)
+    lidar.max_height_m: 1.0
+    lidar.voxel_size_m: 0.1
+    lidar.cluster_min_points: 4
+    lidar.cluster_max_gap_m: 0.45
+    lidar.offset_x_m: 0.0          # 라이다 → 선체 기준점 오프셋 (기존 노드도 0)
+    lidar.offset_y_m: 0.0
+
+    debug.world_frame: world_enu   # RViz Fixed Frame
+    debug.publish_tf: true         # world_enu → 클라우드 frame TF (다른 TF 와 겹치면 false)
+
+# pos_trans (auto_usv_pkg) — collision_avoidance.launch.py 의 POS_TRANS_PARAMS 와 같게 유지
+pos_trans:
+  ros__parameters:
+    origin.latitude: 36.395991
+    origin.longitude: 127.401794
+    origin.altitude: 25.1110
+
+cmd_msg_pub_px4:
+  ros__parameters:
+    timer_period: 0.02
