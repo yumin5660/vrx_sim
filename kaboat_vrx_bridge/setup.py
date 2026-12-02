@@ -27,6 +27,8 @@ setup(
             'vrx_simulink_bridge = kaboat_vrx_bridge.vrx_simulink_bridge:main',
             'vrx_rw_front = kaboat_vrx_bridge.vrx_rw_front:main',
             'vrx_search_target = kaboat_vrx_bridge.vrx_search_target:main',
+            'vrx_jev_supervisor = kaboat_vrx_bridge.vrx_jev_supervisor:main',
+            'vrx_trap_injector = kaboat_vrx_bridge.vrx_trap_injector:main',
         ],
     },
 )

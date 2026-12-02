@@ -84,6 +84,10 @@ def generate_launch_description():
                               description='부표 라이다 ROI 를 배 롤·피치에 맞춰 기울일지 (false = 예전 고정 z 띠)'),
         DeclareLaunchArgument('ca', default_value='rw',
                               description='mode 3 충돌회피 노드: rw = rolling window A* (2026-11-26 기본) · arc = 원본 아크 회피'),
+        DeclareLaunchArgument('jev', default_value='true',
+                              description='Jev(OpenRouter) 감독 노드 — 관찰 모드(기록만, 동작 불변). 키 OPENROUTER_API_KEY 없으면 state 만 기록'),
+        DeclareLaunchArgument('trap_test', default_value='false',
+                              description='시험 전용: maze 에서 일부러 갇힘·맴돌기 주입 (vrx_trap_injector). 미션 시행엔 false'),
         DeclareLaunchArgument('mode', default_value='-1',
                               description='Simulink 가 /usv/cmd/operation_mode 를 내기 전 모드 (3 충돌회피 · 5 부표 · 4 도킹 · -1 없음)'),
         # ~/.local 의 numpy 2.x 가 시스템 scipy 1.8 을 깨뜨린다 — 이 런치 안에서만 사용자 패키지를 끈다
@@ -128,7 +132,9 @@ def generate_launch_description():
              parameters=[os.path.join(get_package_share_directory('rolling_window_planner_pkg'), 'config', 'rw_planner.yaml'),
                          cfg('rw_vrx.yaml')],
              remappings=[('/livox/lidar', '/vrx/points_rw'),
-                         ('/vfh/command', '/kaboat/rw/command'), ('/vfh/oa_flag', '/kaboat/rw/oa_flag')],
+                         # trap_test:=true 면 계획기 출력이 주입기를 거친다 (/kaboat/rw_raw/* → 주입기 → /kaboat/rw/*)
+                         ('/vfh/command', PythonExpression(["'/kaboat/rw_raw/command' if '", LaunchConfiguration('trap_test'), "' == 'true' else '/kaboat/rw/command'"])),
+                         ('/vfh/oa_flag', PythonExpression(["'/kaboat/rw_raw/oa_flag' if '", LaunchConfiguration('trap_test'), "' == 'true' else '/kaboat/rw/oa_flag'"]))],
              condition=LaunchConfigurationEquals('ca', 'rw')),
         Node(package='kaboat_vrx_bridge', executable='vrx_rw_front', name='vrx_rw_front',
              output='screen', emulate_tty=True,
@@ -152,4 +158,11 @@ def generate_launch_description():
              output='screen', emulate_tty=True,
              parameters=[dock_params, cfg('docking_vrx.yaml')],
              remappings=[('/livox/lidar', LIDAR_LEVEL)]),
+        # AI 감독 (2026-12-01) — Jev 1.14 에 1 Hz 로 stuck/action/risk 를 묻고 /jev/* 발행 + ~/capstone_ws/logs/jev/*.csv 기록만
+        #   관찰 모드: 어떤 제어·계획 토픽에도 쓰지 않는다
+        Node(package='kaboat_vrx_bridge', executable='vrx_jev_supervisor', name='vrx_jev_supervisor',
+             output='screen', condition=IfCondition(LaunchConfiguration('jev'))),
+        # 시험 전용 갇힘 주입기 (2026-12-01) — trap_test:=true 일 때만
+        Node(package='kaboat_vrx_bridge', executable='vrx_trap_injector', name='vrx_trap_injector',
+             output='screen', condition=IfCondition(LaunchConfiguration('trap_test'))),
     ])
