@@ -1,6 +1,9 @@
 """vrx_search_target — 탐색 구간: 지정 색 원통 부표를 찾아 월드 중심과 선회 방향을 낸다 (2026-11-26)
 
 Simulink Loitering(SL mode 4 = ROS operation_mode 2)이 이 값으로 반경 5 m 원을 1바퀴 돈다.
+2026-12-04 3색 선회: 부표 셋을 차례로 1바퀴씩 (순서는 Simulink term_project_script_1.m 의 search_order).
+  /usv/cmd/search_color (std_msgs/Int32, 1 빨강 2 초록 3 노랑) 를 받으면 그 색으로 바꾸고 잠금을 비운다.
+  받기 전에는 target_color 파라미터 (런치 search_color).
 규정: 빨강·초록 = 우현선회(시계, dir +1), 노랑 = 좌현선회(반시계, dir -1).
 
   구독  image_topic (전방 카메라 rgb8), cloud_topic (/vrx/points_level: 라이다 원점·수평, z = 수면 위 높이)
@@ -32,7 +35,7 @@ from px4_msgs.msg import OperationMode
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, HistoryPolicy, QoSProfile, ReliabilityPolicy, qos_profile_sensor_data
 from sensor_msgs.msg import Image, PointCloud2
-from std_msgs.msg import Float32, Float64MultiArray
+from std_msgs.msg import Float32, Float64MultiArray, Int32
 
 import cv2
 
@@ -98,6 +101,7 @@ class SearchTarget(Node):
         self.create_subscription(Point, '/usv/state/position_ned', self.cb_pos, be)
         self.create_subscription(Float32, '/usv/state/heading', self.cb_hdg, be)
         self.create_subscription(OperationMode, '/fmu/out/operation_mode', self.cb_mode, be)
+        self.create_subscription(Int32, '/usv/cmd/search_color', self.cb_color, 10)
         self.pub = self.create_publisher(Float64MultiArray, '/usv/search/target', 10)
         self.create_timer(1.0 / float(self.p['rate_hz']), self.tick)
 
@@ -120,6 +124,15 @@ class SearchTarget(Node):
 
     def cb_cloud(self, m):
         self.cloud = parse_xyz(m)
+
+    def cb_color(self, m):
+        name = {v: k for k, v in COLOR_ID.items()}.get(int(m.data))
+        if name is None or name == self.color:
+            return
+        self.color = name
+        self.dir = -1.0 if name == 'yellow' else 1.0
+        self.hits, self.lock, self.hint = [], None, None
+        self.get_logger().info(f'다음 색 {name} (dir {self.dir:+.0f}) — 잠금 초기화')
 
     def cb_mode(self, m):
         new = int(round(m.operation_mode))
