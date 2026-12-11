@@ -1,9 +1,12 @@
-function varargout = gcs_update(t, x, y, psi, u, mode, wp_idx, s_req, oa_flag, loit_turns, dock_phase)
+function varargout = gcs_update(t, x, y, psi, u, mode, wp_idx, s_req, oa_flag, loit_turns, dock_phase, ...
+                                 psi_c, u_c, v_c, v, x_c, y_c)
 %GCS_UPDATE  GCS 한 걸음 — 기록 · 심판 판정(접촉·게이트) · 간격을 둔 다시 그리기
 %
 %   모델의 GCS 서브시스템(MATLAB Function, coder.extrinsic)이 gcs_Ts 마다 부른다
-%       gcs_update(t, x_n, y_n, psi, u, mode_sl, wp_idx, search_req, oa_flag, loit_turns, dock_phase)
+%       gcs_update(t, x_n, y_n, psi, u, mode_sl, wp_idx, search_req, oa_flag, loit_turns, dock_phase, ...
+%                  psi_ref_final, u_ref_final, v_ref_final, v, dp_ncmd, dp_ecmd)
 %   위치는 ground truth (모델의 x_n·y_n·psi, NED, 월드 원점 기준)
+%   뒤 6 개 (2026-12-12, apply_gcs_ctrl.m) = 실시간 제어 플롯 D4~D7. 빠지면 NaN (gcs_replay)
 %
 %   S = gcs_update('get')    지금까지의 기록 (gcs_finish · gcs_replay 가 씀)
 %       gcs_update('draw')   지금 바로 다시 그림
@@ -26,6 +29,7 @@ if ischar(t)
 end
 
 t0 = tic;
+if nargin < 17, psi_c = NaN; u_c = NaN; v_c = NaN; v = NaN; x_c = NaN; y_c = NaN; end
 newRun = isempty(S) || t < S.tPrev;
 if newRun
     H = [];
@@ -43,7 +47,10 @@ if newRun
         'inContact', false(1, size(W.circ,1) + size(W.seg,1)), ...
         'cT', zeros(0,1), 'cObj', zeros(0,1), 'cPos', zeros(0,2), 'cD', zeros(0,1), ...
         'who', 0, 'last', [], 'msCall', zeros(0,1), 'msDraw', zeros(0,1), ...
-        'lat', nan(NMAX,1), 'lon', nan(NMAX,1), 'phase', 0, 'cache', struct());
+        'lat', nan(NMAX,1), 'lon', nan(NMAX,1), 'phase', 0, 'cache', struct(), ...
+        'pc', nan(NMAX,1), 'uc', nan(NMAX,1), 'vc', nan(NMAX,1), 'v', nan(NMAX,1), ...
+        'xc', nan(NMAX,1), 'yc', nan(NMAX,1), 'dph', nan(NMAX,1), ...
+        'pcU', nan(NMAX,1), 'psU', nan(NMAX,1));    % 헤딩 플롯용: 명령을 펼친 각 · 실제 = 명령 + 오차 [deg]
     %  위경도 환산은 샘플마다 한 번만 (평면 근사 — haeyang_points.m 과 같은 식)
     a = 6378137.0;  f = 1/298.257223563;  e2 = f*(2-f);  ph = deg2rad(W.lla0(1));
     Wq = 1 - e2*sin(ph)^2;
@@ -52,6 +59,10 @@ if newRun
     if ~isempty(H), local_reset_view(H); end
 end
 W = S.W;
+if t == S.tPrev                 % 같은 시각에 두 번 불림 (batch) — 기록·판정은 한 번만
+    if nargout, varargout{1} = 0; end
+    return
+end
 
 %% 기록
 n = S.n + 1;
@@ -59,6 +70,16 @@ if n > numel(S.t), n = numel(S.t); S.t(1:end-1) = S.t(2:end); end   % 넘치면 
 S.n = n;
 S.t(n) = t;  S.x(n) = x;  S.y(n) = y;  S.psi(n) = psi;  S.u(n) = u;  S.mode(n) = mode;
 S.lat(n) = S.W.lla0(1) + x*S.kLat;  S.lon(n) = S.W.lla0(2) + y*S.kLon;
+S.pc(n) = psi_c;  S.uc(n) = u_c;  S.vc(n) = v_c;  S.v(n) = v;  S.dph(n) = dock_phase;
+%  DP 유지점은 DP 상태(모드 6)일 때만 의미가 있음 — 다른 때는 비움
+if mode == 6, S.xc(n) = x_c;  S.yc(n) = y_c; end
+%  헤딩: 명령을 이어 붙여 펼치고(±180° 넘김 없앰), 실제는 명령 + 감싼 오차로 그림
+if n >= 2 && isfinite(S.pcU(n-1)) && isfinite(psi_c)
+    S.pcU(n) = S.pcU(n-1) + rad2deg(wrapToPi(psi_c - S.pc(n-1)));
+else
+    S.pcU(n) = rad2deg(psi_c);
+end
+S.psU(n) = S.pcU(n) + rad2deg(wrapToPi(psi - psi_c));
 S.last = struct('t', t, 'x', x, 'y', y, 'psi', psi, 'u', u, 'mode', mode, 'wp_idx', wp_idx, ...
                 's_req', s_req, 'oa_flag', oa_flag, 'loit_turns', loit_turns, 'dock_phase', dock_phase);
 
@@ -130,8 +151,8 @@ function local_reset_view(H)
         set(H.hGate, 'Color', [1 1 1 0.55], 'LineWidth', 1.0);
         set([H.hTrail H.hHull H.hHead], 'LatitudeData', NaN, 'LongitudeData', NaN);
         set(H.hContact, 'LatitudeData', NaN, 'LongitudeData', NaN);
-        set(H.hU, 'XData', NaN, 'YData', NaN);  set(H.hD, 'XData', NaN, 'YData', NaN);
-        set([H.axU H.axD], 'XLim', [0 900]);
+        set([H.hPc H.hPs H.hUc H.hU H.hVc H.hV H.hXc H.hX H.hYc H.hY], 'XData', NaN, 'YData', NaN);
+        set(H.axCtl, 'XLim', [0 900]);
 end
 
 function C = local_draw(S, H, part)
@@ -216,15 +237,53 @@ else
     end
     H.hCont.String = cl;
     if ~isequal(get_c(C, 'cbg'), bg), H.hCont.BackgroundColor = bg; C.cbg = bg; end
-    % 시계열 — 0.5 s 간격으로 솎음, 축 범위는 고정 (gcs_init)
-    k = 1:5:nn;
-    set(H.hU, 'XData', S.t(k), 'YData', S.u(k));
-    set(H.hD, 'XData', S.t(k), 'YData', S.dmin(k));
-    if S.t(nn) > H.axU.XLim(2)
-        set([H.axU H.axD], 'XLim', [0 H.axU.XLim(2) + 300]);
+    % 실시간 제어 플롯 D4~D7 — 0.5 s 간격으로 솎음, 축 범위는 고정 (gcs_init), 넘칠 때만 넓힘
+    k = [1:5:nn, nn];  tk = S.t(k);
+    %  헤딩은 ±180° 로 감싸 그림. 명령이 ±180° 를 넘는 곳에서 선을 끊음 (실제 = 명령 + 오차라 같이 끊김)
+    pw = mod(S.pcU(k) + 180, 360) - 180;  aw = pw + (S.psU(k) - S.pcU(k));
+    br = [false; abs(diff(pw)) > 180];
+    [tP, pP, aP] = deal(tk, pw, aw);  ib = find(br);
+    for jj = numel(ib):-1:1
+        q = ib(jj);  tP = [tP(1:q-1); NaN; tP(q:end)];  pP = [pP(1:q-1); NaN; pP(q:end)];  aP = [aP(1:q-1); NaN; aP(q:end)];
+    end
+    set(H.hPc, 'XData', tP, 'YData', pP);  set(H.hPs, 'XData', tP, 'YData', aP);
+    set(H.hUc, 'XData', tk, 'YData', S.uc(k));   set(H.hU,  'XData', tk, 'YData', S.u(k));
+    set(H.hVc, 'XData', tk, 'YData', S.vc(k));   set(H.hV,  'XData', tk, 'YData', S.v(k));
+    xk = S.x(k);  yk = S.y(k);  off = ~isfinite(S.xc(k));  xk(off) = NaN;  yk(off) = NaN;   % DP 일 때만
+    set(H.hXc, 'XData', tk, 'YData', S.xc(k));   set(H.hX,  'XData', tk, 'YData', xk);
+    set(H.hYc, 'XData', tk, 'YData', S.yc(k));   set(H.hY,  'XData', tk, 'YData', yk);
+    if S.t(nn) > H.axCtl(1).XLim(2)
+        set(H.axCtl, 'XLim', [0 H.axCtl(1).XLim(2) + 300]);
+    end
+    % 성능 지표 — 제목에 지금까지의 RMS (정의는 gcs_ctrl_rms)
+    Mx = gcs_ctrl_rms(local_ctrl_data(S));
+    tt = {sprintf('D4 헤딩 ψ_{cmd} vs ψ   RMS %s°', fmtR(Mx.psi, 1)), ...
+          sprintf('D5 전진 u_{cmd} vs u   RMS %s m/s', fmtR(Mx.u, 2)), ...
+          sprintf('D6 횡속 v_{cmd} vs v (도킹)   RMS %s m/s', fmtR(Mx.v, 2)), ...
+          sprintf('D7 위치 (DP)   RMS %s m', fmtR(Mx.xy, 2))};
+    ok = [Mx.psi Mx.u Mx.v Mx.xy] <= Mx.lim;
+    for kk = 1:4
+        if ~isequal(get_c(C, sprintf('tt%d', kk)), tt{kk})
+            H.axCtl(kk).Title.String = tt{kk};
+            if ok(kk), H.axCtl(kk).Title.Color = [0.05 0.45 0.15];      % 기준 충족 = 초록
+            else,      H.axCtl(kk).Title.Color = [0.15 0.15 0.15]; end
+            C.(sprintf('tt%d', kk)) = tt{kk};
+        end
     end
 end
 drawnow limitrate;
+end
+
+function D = local_ctrl_data(S)
+%LOCAL_CTRL_DATA  gcs_ctrl_rms 입력 (기록된 만큼)
+r = 1:S.n;
+D = struct('t', S.t(r), 'psi', S.psi(r), 'pc', S.pc(r), 'u', S.u(r), 'uc', S.uc(r), ...
+           'v', S.v(r), 'vc', S.vc(r), 'x', S.x(r), 'y', S.y(r), 'xc', S.xc(r), 'yc', S.yc(r), ...
+           'dph', S.dph(r), 'stT', S.stT);
+end
+
+function s = fmtR(r, d)
+if isnan(r), s = '-'; else, s = sprintf(['%.' num2str(d) 'f'], r); end
 end
 
 function v = get_c(C, f)

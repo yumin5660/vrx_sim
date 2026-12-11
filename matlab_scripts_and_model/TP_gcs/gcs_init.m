@@ -8,7 +8,7 @@ function fig = gcs_init()
 %     왼쪽   위성지도 — 월드 물체(게이트·부표·차단벽·도킹·경계 로프), 임무 WP, 항적, 선체
 %     오른쪽 위   임무 상태 — Stateflow 9 상태 · 모드 · 탐색 색 · 경과 시간
 %     오른쪽 가운데 집계 — 게이트 n/8 · 접촉 횟수 · 최소 여유
-%     오른쪽 아래 속도 u, 최소 여유 시계열
+%     오른쪽 아래 실시간 제어 플롯 4 종 (D4 헤딩 · D5 전진 · D6 횡속 · D7 위치) — 2026-12-12
 %
 %   규정 4.2(12) — 외부 관제는 모니터링 전용. 이 창에는 클릭 콜백·명령 버튼이 **없다**
 %
@@ -121,24 +121,45 @@ hCont = txt(axC, 0.03, 0.36, 10.5, '접촉 0 회');
 set(hCont, 'BackgroundColor', [0.92 1 0.92]);
 disableDefaultInteractivity(axS);  disableDefaultInteractivity(axC);
 
-%% 시계열 두 칸
-axU = axes('Parent', fig, 'Position', [0.605 0.30 0.37 0.18]);
-hU = plot(axU, NaN, NaN, '-', 'Color', [0.86 0.08 0.08], 'LineWidth', 1.2);
-grid(axU, 'on');  ylabel(axU, 'u [m/s]');  title(axU, '전진 속도 u');
-axD = axes('Parent', fig, 'Position', [0.605 0.06 0.37 0.18]);
-hD = plot(axD, NaN, NaN, '-', 'Color', [0.00 0.45 0.74], 'LineWidth', 1.2);
-hold(axD, 'on');  yline(axD, 0, 'r-', 'LineWidth', 1.2);  yline(axD, 1, ':', 'Color', [0.9 0.5 0.1]);
-grid(axD, 'on');  ylabel(axD, '최소 여유 [m]');  xlabel(axD, '시간 [s]');
-title(axD, '선체 ↔ 가장 가까운 물체 (0 아래 = 접촉)');
-ylim(axD, [-0.5 10]);
+%% 실시간 제어 플롯 4 종 — 요구조건 D4~D7 (2026-12-12). 이너 루프 셋 + 아우터 루프 하나, 각각 다른 축
+%   명령 = 안쪽 루프에 실제로 들어가는 최종 명령 (psi_ref_final · u_ref_final · v_ref_final), 위치 명령 = DP 유지점
+%   제목에 지금까지의 RMS (gcs_ctrl_rms). 기준을 넘지 않으면 제목이 초록
+cCmd = [0.10 0.10 0.10];  cAct = [0.85 0.15 0.10];
+pos = [0.600 0.295 0.180 0.175;  0.810 0.295 0.180 0.175;
+       0.600 0.060 0.180 0.175;  0.810 0.060 0.180 0.175];
+axCtl = gobjects(4, 1);
+for kk = 1:4
+    axCtl(kk) = axes('Parent', fig, 'Position', pos(kk,:), 'FontSize', 8);
+    hold(axCtl(kk), 'on');  grid(axCtl(kk), 'on');
+end
+axP = axCtl(1);  axUc = axCtl(2);  axV = axCtl(3);  axXY = axCtl(4);
+hPc = plot(axP,  NaN, NaN, '-', 'Color', cCmd, 'LineWidth', 1.0);
+hPs = plot(axP,  NaN, NaN, '-', 'Color', cAct, 'LineWidth', 1.0);
+ylabel(axP, 'ψ [deg]');  title(axP, 'D4 헤딩 ψ_{cmd} vs ψ', 'FontSize', 9);
+hUc = plot(axUc, NaN, NaN, '-', 'Color', cCmd, 'LineWidth', 1.0);
+hU  = plot(axUc, NaN, NaN, '-', 'Color', cAct, 'LineWidth', 1.0);
+ylabel(axUc, 'u [m/s]');  title(axUc, 'D5 전진 u_{cmd} vs u', 'FontSize', 9);
+hVc = plot(axV,  NaN, NaN, '-', 'Color', cCmd, 'LineWidth', 1.0);
+hV  = plot(axV,  NaN, NaN, '-', 'Color', cAct, 'LineWidth', 1.0);
+ylabel(axV, 'v [m/s]');  xlabel(axV, '시간 [s]');  title(axV, 'D6 횡속 v_{cmd} vs v', 'FontSize', 9);
+hXc = plot(axXY, NaN, NaN, '-',  'Color', cCmd, 'LineWidth', 1.0);
+hX  = plot(axXY, NaN, NaN, '-',  'Color', cAct, 'LineWidth', 1.0);
+hYc = plot(axXY, NaN, NaN, '--', 'Color', cCmd, 'LineWidth', 1.0);
+hY  = plot(axXY, NaN, NaN, '--', 'Color', cAct, 'LineWidth', 1.0);
+ylabel(axXY, '[m]');  xlabel(axXY, '시간 [s]');  title(axXY, 'D7 위치 (DP) 북 x · 동 y', 'FontSize', 9);
+legend(axUc, {'명령', '실제'}, 'Location', 'northeast', 'FontSize', 7, 'Box', 'off', 'AutoUpdate', 'off');
+legend(axXY, {'x_{cmd} 북', 'x', 'y_{cmd} 동', 'y'}, 'Location', 'northwest', 'FontSize', 7, 'Box', 'off', ...
+       'AutoUpdate', 'off', 'NumColumns', 2);
 %  축 범위를 고정 — 자동 범위면 그릴 때마다 눈금·배치를 다시 계산해 느려짐 (M19 실측 평균 115 ms)
-set([axU axD], 'XLim', [0 900], 'XLimMode', 'manual');
-set(axU, 'YLim', [-0.5 2.5], 'YLimMode', 'manual');
-disableDefaultInteractivity(axU);  disableDefaultInteractivity(axD);
+set(axCtl, 'XLim', [0 900], 'XLimMode', 'manual', 'YLimMode', 'manual');
+set(axP, 'YLim', [-200 200]);  set(axUc, 'YLim', [-1 2.5]);  set(axV, 'YLim', [-1 1]);  set(axXY, 'YLim', [-25 30]);
+for kk = 1:4, disableDefaultInteractivity(axCtl(kk)); end
 
 H = struct('fig', fig, 'gx', gx, 'W', W, 'hGate', hGate, 'hTrail', hTrail, 'hHull', hHull, ...
     'hHead', hHead, 'hContact', hContact, 'hState', hState, 'hInfo', hInfo, 'hTime', hTime, ...
-    'hGateTxt', hGateTxt, 'hCont', hCont, 'axU', axU, 'hU', hU, 'axD', axD, 'hD', hD, ...
+    'hGateTxt', hGateTxt, 'hCont', hCont, 'axCtl', axCtl, 'axP', axP, ...
+    'hPc', hPc, 'hPs', hPs, 'hUc', hUc, 'hU', hU, 'hVc', hVc, 'hV', hV, ...
+    'hXc', hXc, 'hX', hX, 'hYc', hYc, 'hY', hY, ...
     'stNames', {stNames}, 'basemap', bmUsed);
 setappdata(0, 'TP_gcs', H);
 drawnow;

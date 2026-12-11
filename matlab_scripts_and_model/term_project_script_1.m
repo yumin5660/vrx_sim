@@ -115,7 +115,7 @@ dock_chk = [15        26            32           3];
 
 %% GCS
 addpath(fullfile(fileparts(mfilename('fullpath')), 'TP_gcs'));
-gcs_on    = double(usejava('desktop'));   % matlab -batch (mission_vrx_test) 에서는 자동으로 0
+gcs_on    = double(usejava('desktop') || strcmp(getenv('TP_GCS'), '1'));   % matlab -batch 에서는 0 (TP_GCS=1 이면 켬)
 gcs_Ts    = 0.1;                          % 기록·판정 주기 [s] (ground truth 10 Hz 와 같음)
 gcs_every = 2.0;                          % 다시 그리는 주기 [s] — 시뮬이 처지면 2.0
 if gcs_on, gcs_init; end

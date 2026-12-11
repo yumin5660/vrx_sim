@@ -4,13 +4,31 @@
 - 텀프로젝트 역할 분담: **PX4 없음.** WP 제공 · 미션 판단(Stateflow) · 제어 · 추력 배분은 **Simulink**
   (이 저장소의 `matlab_scripts_and_model/` : `term_project_script_1.m` → `term_project_simulink_1.slx`)
 - 전 구간 launch 하나: `ros2 launch kaboat_vrx_bridge vrx_kaboat.launch.py` (기본 `mode:=-1` = Simulink 가 모드를 낼 때까지 대기, `search_color:=red|green|yellow`)
-- 2026-12-11 M20 (최신): 출발 → 종료 게이트 전 구간 완주, 접촉 0, 게이트 8/8, 최소 여유 +0.55 m (탐색 3색 · GCS 켬)
+- 2026-12-12 M21 (최신, `run_all.sh` 로 띄움): 전 구간 완주 8분 03초(실제 시간), 접촉 0, 게이트 8/8, 최소 여유 +0.16 m. 제어 RMS 헤딩 18.8° · 전진 0.11 m/s · 횡속 0.17 m/s · DP 위치 0.72 m. 자체 채점 97/100 (`matlab_scripts_and_model/TP_ppt/self_score.png`)
+- 2026-12-11 M20: 출발 → 종료 게이트 전 구간 완주, 접촉 0, 게이트 8/8, 최소 여유 +0.55 m (탐색 3색 · GCS 켬)
+
+## 바로 실행 — 쉘 스크립트 하나 + Simulink (요구조건 E2)
+
+```bash
+bash ~/capstone_ws/src/vrx_full_mission/run_all.sh r      # WSL 터미널 하나. r 빨강 세모 · g 초록 원 · b 파랑 네모
+```
+
+1. `run_all.sh` 가 `준비 끝` 을 찍을 때까지 기다린다 (처음 한 번은 빌드 · 배 URDF 만들기로 몇 분 더 걸림)
+2. Windows MATLAB 에서 `matlab_scripts_and_model/term_project_script_1.m` 실행 → GCS 창이 뜸
+3. `term_project_simulink_1.slx` 를 열고 **Run**
+4. 끝나면 WSL 터미널에서 **Ctrl+C** — 추력 0 · 스택 · 가제보를 전부 내림
+
+`run_all.sh` 가 하는 일: 남은 프로세스 정리 → scikit-learn 확인(없으면 `<작업공간>/pylib` 에 설치) · 처음이면 colcon 빌드 →
+카메라 110° 배 URDF 사본 만들기(교수님 파일은 안 고침) → 가제보 + 해양누리 월드 → ground truth 대기 → 인지·국소계획 스택 → 배 풀기.
+해양누리 월드 폴더는 `~/Capstone-Design/1_2026-2학기_강의자료/60-텀프로젝트/TP_haeyang` 등에서 찾고, 못 찾으면 `TP_HAEYANG=<경로>` 로 준다.
+기록은 `<작업공간>/log_run/<시각>/` (world.log · kaboat.log).
 
 ## 0. 받는 사람이 맞출 것
 
 같은 수업 환경(ROS 2 Humble + VRX 2.4.1 `humble` + 교수님 해양누리 월드 `term_project`)이 이미 있다는 전제.
 이 저장소(ROS 패키지 + `matlab_scripts_and_model/`)를 받은 뒤 아래 넷을 맞춘다.
 안 맞추면 돌아는 가도 인지·통신이 어긋난다.
+**`run_all.sh` 를 쓰면 0-1(카메라) · 0-2(도메인 11) · 0-3(scikit-learn) 은 스크립트가 알아서 한다.** 아래는 손으로 띄울 때만 본다.
 
 ### 0-1. 카메라 110° 광각 (월드 쪽 `TP_vrx_lite/make_wamv_term.sh`)
 
@@ -69,12 +87,15 @@ pip3 install --user "numpy==1.24.4"
 | `rolling_window_planner_pkg` | 장애물 구간 rolling window A* (`ca:=rw`, 기본) | NUC 복사본 (수정 없음) |
 | `ugv_docking_pkg` | 도킹 검출 `docking_3bay_pc2_ransac_flight_ver2` 등 | NUC 복사본 (수정 없음) |
 | `px4_msgs` | 실차 px4_msgs (OperationMode · ForDockingMission · DockingTestParam 포함) | NUC 복사본 |
-| `matlab_scripts_and_model/` | Simulink 쪽 전부: `term_project_script_1.m`(파라미터, 먼저 실행) · `term_project_simulink_1.slx`(Stateflow · 유도 · 제어 · 배분 · ROS 2 블록) · `TP_gcs/`(GCS 위성지도 모니터링). 실행법은 2-3 | 새로 만든 것 |
+| `matlab_scripts_and_model/` | Simulink 쪽 전부: `term_project_script_1.m`(파라미터, 먼저 실행) · `term_project_simulink_1.slx`(Stateflow · 유도 · 제어 · 배분 · ROS 2 블록) · `TP_gcs/`(GCS 위성지도 모니터링 + 실시간 제어 플롯 4 종) · `TP_ppt/`(자체 채점표). 실행법은 2-3 | 새로 만든 것 |
+| `run_all.sh` | ROS 2 쪽 전부를 한 번에 띄우는 스크립트 (위 "바로 실행") | 새로 만든 것 |
 | `tools/` | 개발 중 쓴 시험·판정 스크립트 (`mission_prep.sh`, `mission_stop.sh`, `rec_track.py`, `eval_*.py` …). 패키지 아님. 임무 실행에는 필요 없고, 작성자 PC 경로(`/mnt/c/Users/...`, `/home/yumin/...`)가 박혀 있어 그대로는 안 돈다 (기록 · 참고용) | TermProject `TP_mission`·`TP_test` 의 사본 |
 | (저장소 밖) `~/capstone_ws/pylib` | scikit-learn 1.1.3 (도킹 노드 import 용, sudo 없이 따로 둠) | — |
 | (저장소 밖) `~/capstone_ws/src/term_project` | 해양누리 월드 (교수님 제공) | — |
 
 ## 2. 실행
+
+> `run_all.sh` 가 2-1 · 2-2 · 2-4 를 한 번에 한다 (맨 위 "바로 실행"). 이 절은 손으로 하나씩 띄울 때.
 
 순서: **빌드(처음 한 번) → 가제보 → ROS launch → 배 풀기 → MATLAB 스크립트 → Simulink 실행**.
 WSL 쪽은 모든 터미널에서 `ROS_DOMAIN_ID=11`, `GZ_PARTITION=hy1` 를 쓴다.
@@ -131,7 +152,8 @@ launch 인자 (모두 기본값이 있어 `dock` 만 주면 된다)
 |---|---|
 | `term_project_script_1.m` | **먼저 실행.** WP · 유도 · 제어 · DP · 탐색 · 도킹 파라미터, `ROS_DOMAIN_ID=11` 설정, GCS 창 열기, 모델을 메모리에 올려 실시간 페이싱(0.8) 켜기 |
 | `term_project_simulink_1.slx` | 제어 모델. Stateflow 임무 전환 · 유도 · 제어 · 추력 배분 · ROS 2 송수신 |
-| `TP_gcs/` | GCS 위성지도 모니터링 (`gcs_init` · `gcs_update` · `gcs_finish` · `gcs_world`). 스크립트가 `addpath` 로 붙인다 |
+| `TP_gcs/` | GCS — 위성지도 항적 · 선수 방향 · Stateflow 상태 · 게이트/접촉 집계 + **실시간 제어 플롯 4 종**(헤딩 ψ_cmd vs ψ · 전진 u · 횡속 v · DP 위치, 제목에 RMS — `gcs_ctrl_rms`). 스크립트가 `addpath` 로 붙인다. `apply_gcs*.m` 은 모델에 GCS 블록을 넣은 재현 스크립트 |
+| `TP_ppt/` | `self_score.m` — GCS 기록(.mat)으로 자체 채점표 그림(`self_score.png`, PPT 마지막 장)을 만든다: `self_score('TP_gcs/logs/gcs_<날짜시각>.mat', 'TP_ppt/self_score.png')` |
 
 1. `term_project_script_1.m` 실행 → GCS 창이 뜨고 모델이 메모리에 올라간다
 2. `term_project_simulink_1.slx` 를 열어 **Run** (스크립트를 다시 돌리지 말 것: 페이싱 설정은 저장하지 않고 메모리에만 걸어 둔다). 정지 시간은 스크립트의 `T_run`(600 s), 임무가 끝나면 `stop_hold`(10 s) 뒤 스스로 멈춘다

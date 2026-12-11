@@ -103,7 +103,7 @@ def generate_launch_description():
         SetEnvironmentVariable('PYTHONNOUSERSITE', '1'),
         # 도킹 노드가 import 하는 scikit-learn — 시스템에 없어서 ~/capstone_ws/pylib 에 따로 둠 (sudo 없이)
         #   NUC 처럼 시스템에 깔려면:  sudo apt install python3-sklearn   (그러면 이 줄은 지워도 됨)
-        SetEnvironmentVariable('PYTHONPATH', os.path.expanduser('~/capstone_ws/pylib') + ':' + os.environ.get('PYTHONPATH', '')),
+        SetEnvironmentVariable('PYTHONPATH', os.environ.get('KABOAT_PYLIB', os.path.expanduser('~/capstone_ws/pylib')) + ':' + os.environ.get('PYTHONPATH', '')),   # run_all.sh 가 KABOAT_PYLIB=<작업공간>/pylib 로 줌
 
         # RViz 한 화면용 정적 TF (2026-12-04) — 고정 좌표계를 map 으로 두면 라이다·부표·도킹·rw 가 함께 보인다
         #   map → world_enu : rw_planner 의 경로/마커 좌표계. 해양누리는 원점 0 이라 rw 좌표 = 월드 동·북 → 항등

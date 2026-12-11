@@ -7,6 +7,7 @@ function R = gcs_finish(label)
 %   저장하는 것 (B3 · 보고서 증거)
 %     항적 t x y psi u mode dmin, 상태 진입 시각, 게이트 통과 시각·중앙 편차, 접촉 사건
 %     GCS 부담 — 판정 호출·다시 그리기 시간 [ms]
+%     제어 명령·실제 (D4~D7) 와 RMS 지표 ctrl (2026-12-12)
 
 if nargin < 1 || isempty(label), label = datestr(now, 'yyyymmdd_HHMMSS'); end
 S = gcs_update('get');
@@ -41,14 +42,25 @@ end
 fprintf('  전 구간 최소 여유 %+.2f m  (t = %.1f s)\n', dmn, S.t(k));
 if ~isempty(S.msCall)
     fprintf('  GCS 부담 : 판정 호출 평균 %.2f ms (최대 %.1f), 다시 그리기 평균 %.1f ms (최대 %.1f, %d 회)\n', ...
-        mean(S.msCall), max(S.msCall), mean([S.msDraw; nan]), max([S.msDraw; 0]), numel(S.msDraw));
+        mean(S.msCall), max(S.msCall), mean(S.msDraw), max([S.msDraw; 0]), numel(S.msDraw));
 end
+
+%  실시간 제어 플롯 성능 (D4~D7, 정의는 gcs_ctrl_rms)
+r = 1:n;
+Dc = struct('t', S.t(r), 'psi', S.psi(r), 'pc', S.pc(r), 'u', S.u(r), 'uc', S.uc(r), ...
+            'v', S.v(r), 'vc', S.vc(r), 'x', S.x(r), 'y', S.y(r), 'xc', S.xc(r), 'yc', S.yc(r), ...
+            'dph', S.dph(r), 'stT', S.stT);
+M = gcs_ctrl_rms(Dc);
+fprintf('  제어 성능 RMS : 헤딩 %.2f° (≤5) · 전진 %.3f m/s (≤0.2) · 횡속 %.3f m/s (≤0.15) · 위치 %.2f m (≤1.0)\n', ...
+    M.psi, M.u, M.v, M.xy);
 
 R = struct('label', label, 't', S.t(1:n), 'x', S.x(1:n), 'y', S.y(1:n), 'psi', S.psi(1:n), ...
     'u', S.u(1:n), 'mode', S.mode(1:n), 'dmin', S.dmin(1:n), 'stName', {st}, 'stT', S.stT, ...
     'gateName', {{W.gates.name}}, 'gateT', S.gateT, 'gateOff', S.gateOff, ...
     'contactT', S.cT, 'contactObj', {W.objName(S.cObj)}, 'contactPos', S.cPos, ...
-    'msCall', S.msCall, 'msDraw', S.msDraw);
+    'msCall', S.msCall, 'msDraw', S.msDraw, ...
+    'psi_cmd', S.pc(r), 'u_cmd', S.uc(r), 'v_cmd', S.vc(r), 'v', S.v(r), ...
+    'x_cmd', S.xc(r), 'y_cmd', S.yc(r), 'dock_phase', S.dph(r), 'ctrl', M);
 
 d = fullfile(fileparts(mfilename('fullpath')), 'logs');
 if ~exist(d, 'dir'), mkdir(d); end
