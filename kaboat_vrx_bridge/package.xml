@@ -17,6 +17,7 @@
   <exec_depend>auto_usv_pkg</exec_depend>
   <exec_depend>ugv_docking_pkg</exec_depend>
   <exec_depend>sensor_msgs</exec_depend>
+  <exec_depend>tf2_ros</exec_depend>
 
   <export>
     <build_type>ament_python</build_type>

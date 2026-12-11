@@ -3,7 +3,7 @@
 원본: ugv_docking_pkg/docking_3bay_pc2_ransac_flight_ver2.DockingDetectorPC2Ransac
   (안쪽 벽 RANSAC → 벽 방향 깊이 프로파일 → 파인 구간 = 베이 → 스무딩 → 잠금 → /fmu/in/docking_test_param)
 
-감싸서 바꾸는 것 셋
+감싸서 바꾸는 것 넷 (4: RViz 마커 시각을 점군 시각으로 — 2026-12-04)
   1) 목표 베이 번호를 파라미터(bay.target_idx, 시작 때 고정)가 아니라
      /docking/target_bay_idx (표식 검출기) 에서 받는다. 번호를 모르면(-1) 검출을 미룬다.
      원본도 '이거 아님!!!' 주석으로 같은 연결을 예고해 두었다.
@@ -25,6 +25,7 @@ import rclpy
 from std_msgs.msg import Int32
 
 from ugv_docking_pkg.docking_3bay_pc2_ransac_flight_ver2 import DockingDetectorPC2Ransac
+from ugv_docking_pkg.marker_viz import build_markers
 
 
 class VrxDockingDetector(DockingDetectorPC2Ransac):
@@ -46,10 +47,17 @@ class VrxDockingDetector(DockingDetectorPC2Ransac):
             self._target_known = True
 
     def cloud_callback(self, msg):
+        self._viz_stamp = msg.header.stamp     # RViz 마커 시각 = 점군 시각(시뮬 시각). 원본은 노드 벽시계를 찍어 TF 조회가 실패함
         if self.mission_active and not self._target_known:
             self.get_logger().info('목표 베이 번호 대기 중 (/docking/target_bay_idx)', throttle_duration_sec=2.0)
             return
         super().cloud_callback(msg)
+
+    def _pub_viz(self, points, bays, status, locked=False):
+        """원본 _pub_viz 와 같고 시각만 다르다 — 마지막 점군의 header.stamp 를 쓴다."""
+        if not self.viz_enable: return
+        stamp = getattr(self, "_viz_stamp", None) or self.get_clock().now().to_msg()
+        self.marker_pub.publish(build_markers(stamp, self.viz_frame, points, bays, self.target_bay, status, locked))
 
     def find_bays_pocket(self, points):
         bays = self._find_bays_pocket_fill(points)

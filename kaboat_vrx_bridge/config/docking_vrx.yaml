@@ -17,7 +17,7 @@
     ground.z_wall_min: 1.2   # 셀 최고점이 이보다 높아야 벽 (벽 꼭대기 ≈ 1.6, 부표 꼭대기 ≈ 1.1)
     accum.enable: true
     accum.voxel: 0.10
-    accum.target_pts: 1000     # 2026-11-26: 1500 → 1000. 정지 중엔 선체 좌표 복셀이 ~1180 에서 포화 (M1 에서 막힘). 1000 은 게이트 뒤 ~50 s
+    accum.target_pts: 900      # 2026-12-06: 900 시험 (M18~). 1000 은 900 넘은 뒤 느리게 차서 도킹 96~115 s. 700 은 M15 실패(고정 점군에서 베이 못 찾음)
     ransac.iterations: 400
     bay.wall_thr: 0.30       # 안쪽 벽 직선 인라이어 허용
     bay.bin_w: 0.30

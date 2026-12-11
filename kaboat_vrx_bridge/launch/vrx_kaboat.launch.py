@@ -27,7 +27,8 @@
 실행
   ros2 launch kaboat_vrx_bridge vrx_kaboat.launch.py mode:=3                 # W09 모델 그대로 — 충돌회피
   ros2 launch kaboat_vrx_bridge vrx_kaboat.launch.py mode:=5                 # W09 모델 그대로 — 부표 게이트
-  ros2 launch kaboat_vrx_bridge vrx_kaboat.launch.py dock_color:=red dock_shape:=triangle
+  ros2 launch kaboat_vrx_bridge vrx_kaboat.launch.py dock:=r                 # 해양누리 표식: r 빨강 세모(동) · g 초록 원(가운데) · b 파랑 네모(서)
+  ros2 launch kaboat_vrx_bridge vrx_kaboat.launch.py dock_color:=red dock_shape:=circle   # 임의 조합 (dock 을 안 줄 때만)
     mode 는 Simulink 가 /usv/cmd/operation_mode (Int32) 를 내기 전까지만 쓰인다
   ros2 launch kaboat_vrx_bridge vrx_kaboat.launch.py adaptive_roi:=false    # 부표 ROI 를 예전 고정 z 띠로
 """
@@ -73,7 +74,15 @@ def generate_launch_description():
     dock_params = _dict_from_launch('ugv_docking_pkg', 'docking_ransac_ver2_launch.py', 'DOCKING_PARAMS')
     cfg = lambda f: os.path.join(mine, 'config', f)
 
+    # dock:=r/g/b → 해양누리 표식 짝 (색·모양). 비었으면 dock_color / dock_shape 그대로
+    DOCK_COLOR = PythonExpression(["{'r': 'red', 'g': 'green', 'b': 'blue'}.get('",
+                                   LaunchConfiguration('dock'), "'.strip().lower(), '", LaunchConfiguration('dock_color'), "')"])
+    DOCK_SHAPE = PythonExpression(["{'r': 'triangle', 'g': 'circle', 'b': 'square'}.get('",
+                                   LaunchConfiguration('dock'), "'.strip().lower(), '", LaunchConfiguration('dock_shape'), "')"])
+
     return LaunchDescription([
+        DeclareLaunchArgument('dock', default_value='',
+                              description='해양누리 도킹 표식 줄임: r 빨강 세모 · g 초록 원 · b 파랑 네모 (주면 dock_color/dock_shape 무시)'),
         DeclareLaunchArgument('dock_color', default_value='green',
                               description='도킹 목표 표식 색: red/green/blue/yellow/orange'),
         DeclareLaunchArgument('dock_shape', default_value='circle',
@@ -95,6 +104,16 @@ def generate_launch_description():
         # 도킹 노드가 import 하는 scikit-learn — 시스템에 없어서 ~/capstone_ws/pylib 에 따로 둠 (sudo 없이)
         #   NUC 처럼 시스템에 깔려면:  sudo apt install python3-sklearn   (그러면 이 줄은 지워도 됨)
         SetEnvironmentVariable('PYTHONPATH', os.path.expanduser('~/capstone_ws/pylib') + ':' + os.environ.get('PYTHONPATH', '')),
+
+        # RViz 한 화면용 정적 TF (2026-12-04) — 고정 좌표계를 map 으로 두면 라이다·부표·도킹·rw 가 함께 보인다
+        #   map → world_enu : rw_planner 의 경로/마커 좌표계. 해양누리는 원점 0 이라 rw 좌표 = 월드 동·북 → 항등
+        #   wamv/base_link → wamv/wamv/base_link : VRX 의 map → wamv/base_link(= ground truth, 확인함)와
+        #     센서 TF 트리 뿌리(wamv/wamv/base_link)가 이름만 달라 끊겨 있던 것을 잇는다 → 항등
+        #   (rw 의 debug.publish_tf 는 계속 false — 켜면 라이다 좌표계 부모가 둘이 된다)
+        Node(package='tf2_ros', executable='static_transform_publisher', name='tf_map_world_enu',
+             arguments=['--frame-id', 'map', '--child-frame-id', 'world_enu']),
+        Node(package='tf2_ros', executable='static_transform_publisher', name='tf_wamv_base_link',
+             arguments=['--frame-id', 'wamv/base_link', '--child-frame-id', 'wamv/wamv/base_link']),
 
         Node(package='kaboat_vrx_bridge', executable='vrx_state_bridge', name='vrx_state_bridge',
              output='screen', parameters=[{'publish_goal': False, 'publish_mode': False}]),
@@ -152,8 +171,8 @@ def generate_launch_description():
         Node(package='kaboat_vrx_bridge', executable='vrx_placard_detector', name='vrx_placard_detector',
              output='screen',
              parameters=[{'image_topic': CAMERA,
-                          'target_color': LaunchConfiguration('dock_color'),
-                          'target_shape': LaunchConfiguration('dock_shape')}]),
+                          'target_color': DOCK_COLOR,
+                          'target_shape': DOCK_SHAPE}]),
         Node(package='kaboat_vrx_bridge', executable='vrx_docking_detector', name='docking_lidar_ransac_detector',
              output='screen', emulate_tty=True,
              parameters=[dock_params, cfg('docking_vrx.yaml')],

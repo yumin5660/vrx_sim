@@ -32,3 +32,6 @@ buoy_avoidance:
     max_plan_range_m: 18.0
     lookahead_m: 4.0
     safety_radius_m: 1.5
+
+    # ── 게이트 속도 (2026-12-06) — 원본 0.8. TP_test/gate_speed_trial.sh: 0.8 43.5 s · 1.0 37.1 s · 1.2 32.0/32.1 s (6/6 두 번, 여유 ≥0.94 m) · 1.5 30.8 s (여유 0.60 m) → 1.2
+    default_speed: 1.2
