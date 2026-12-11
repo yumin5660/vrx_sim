@@ -2,14 +2,14 @@
 
 - 실차 NUC(`ansl1@NUC15 U7:~/usv_260921_ws/src`)의 인지·국소계획 노드 + VRX 어댑터(`kaboat_vrx_bridge`)
 - 텀프로젝트 역할 분담: **PX4 없음.** WP 제공 · 미션 판단(Stateflow) · 제어 · 추력 배분은 **Simulink**
-  (`MATLAB6캡스톤2\TermProject	erm_project_script_1.m` → `term_project_simulink_1.slx`)
+  (이 저장소의 `matlab_scripts_and_model/` : `term_project_script_1.m` → `term_project_simulink_1.slx`)
 - 전 구간 launch 하나: `ros2 launch kaboat_vrx_bridge vrx_kaboat.launch.py` (기본 `mode:=-1` = Simulink 가 모드를 낼 때까지 대기, `search_color:=red|green|yellow`)
-- 2026-11-26 M6: 출발 → 종료 게이트 493.4 s, 전 구간 무접촉
+- 2026-12-11 M20 (최신): 출발 → 종료 게이트 전 구간 완주, 접촉 0, 게이트 8/8, 최소 여유 +0.55 m (탐색 3색 · GCS 켬)
 
 ## 0. 받는 사람이 맞출 것
 
 같은 수업 환경(ROS 2 Humble + VRX 2.4.1 `humble` + 교수님 해양누리 월드 `term_project`)이 이미 있다는 전제.
-이 저장소 + MATLAB 파일 두 개(`term_project_script_1.m`, `term_project_simulink_1.slx`)를 받은 뒤 아래 넷을 맞춘다.
+이 저장소(ROS 패키지 + `matlab_scripts_and_model/`)를 받은 뒤 아래 넷을 맞춘다.
 안 맞추면 돌아는 가도 인지·통신이 어긋난다.
 
 ### 0-1. 카메라 110° 광각 (월드 쪽 `TP_vrx_lite/make_wamv_term.sh`)
@@ -69,22 +69,96 @@ pip3 install --user "numpy==1.24.4"
 | `rolling_window_planner_pkg` | 장애물 구간 rolling window A* (`ca:=rw`, 기본) | NUC 복사본 (수정 없음) |
 | `ugv_docking_pkg` | 도킹 검출 `docking_3bay_pc2_ransac_flight_ver2` 등 | NUC 복사본 (수정 없음) |
 | `px4_msgs` | 실차 px4_msgs (OperationMode · ForDockingMission · DockingTestParam 포함) | NUC 복사본 |
-| `tools/` | 시험·판정 스크립트 (`mission_prep.sh`, `mission_stop.sh`, `rec_track.py`, `eval_*.py` …). 패키지 아님 | TermProject `TP_mission`·`TP_test` 의 사본 |
+| `matlab_scripts_and_model/` | Simulink 쪽 전부: `term_project_script_1.m`(파라미터, 먼저 실행) · `term_project_simulink_1.slx`(Stateflow · 유도 · 제어 · 배분 · ROS 2 블록) · `TP_gcs/`(GCS 위성지도 모니터링). 실행법은 2-3 | 새로 만든 것 |
+| `tools/` | 개발 중 쓴 시험·판정 스크립트 (`mission_prep.sh`, `mission_stop.sh`, `rec_track.py`, `eval_*.py` …). 패키지 아님. 임무 실행에는 필요 없고, 작성자 PC 경로(`/mnt/c/Users/...`, `/home/yumin/...`)가 박혀 있어 그대로는 안 돈다 (기록 · 참고용) | TermProject `TP_mission`·`TP_test` 의 사본 |
 | (저장소 밖) `~/capstone_ws/pylib` | scikit-learn 1.1.3 (도킹 노드 import 용, sudo 없이 따로 둠) | — |
 | (저장소 밖) `~/capstone_ws/src/term_project` | 해양누리 월드 (교수님 제공) | — |
 
 ## 2. 실행
 
+순서: **빌드(처음 한 번) → 가제보 → ROS launch → 배 풀기 → MATLAB 스크립트 → Simulink 실행**.
+WSL 쪽은 모든 터미널에서 `ROS_DOMAIN_ID=11`, `GZ_PARTITION=hy1` 를 쓴다.
+
+### 2-1. 빌드 (처음 한 번)
+
 ```bash
-# 터미널 1 — 가제보 (비대화형 셸이면 MESA 변수를 꼭 직접 줄 것: 빠지면 CPU 렌더로 수 분씩 멈춤)
-cd ~/capstone_ws/src/term_project/TP_haeyang && export ROS_DOMAIN_ID=11 GZ_PARTITION=hy1 && bash run_haeyang.sh lite gui
-# 터미널 2 — 인지·국소계획 스택
-ros2 launch kaboat_vrx_bridge vrx_kaboat.launch.py mode:=5 dock_color:=green dock_shape:=circle
-# 배 풀기
-export GZ_PARTITION=hy1; gz topic -t /vrx/release -m gz.msgs.Empty -p ""
+cd ~/capstone_ws
+colcon build --packages-select px4_msgs kaboat_vrx_bridge buoy_avoidance_pkg auto_usv_pkg rolling_window_planner_pkg ugv_docking_pkg
+source install/setup.bash
 ```
 
-- 이어서 MATLAB/Simulink 를 같은 `ROS_DOMAIN_ID=11` 로 붙인다
+- `~/capstone_ws/install` 은 isolated 레이아웃이다. `--merge-install` 을 붙이면 에러가 난다
+- `matlab_scripts_and_model/` 은 ROS 패키지가 아니다 (`package.xml` 이 없어 colcon 이 건너뜀)
+
+### 2-2. ROS 2 쪽 (WSL)
+
+```bash
+# 터미널 1 — 가제보 + 해양누리 월드. 배는 출발선(동 0, 북 -32, 북향)에 뜬다
+#   비대화형 셸이면 MESA 변수를 꼭 직접 줄 것: 빠지면 CPU 렌더로 수 분씩 멈춤
+cd ~/capstone_ws/src/term_project/TP_haeyang
+export ROS_DOMAIN_ID=11 GZ_PARTITION=hy1 MESA_D3D12_DEFAULT_ADAPTER_NAME=NVIDIA
+bash run_haeyang.sh lite gui
+
+# 터미널 2 — 인지·국소계획 전 구간 스택 (launch 하나)
+export ROS_DOMAIN_ID=11
+ros2 launch kaboat_vrx_bridge vrx_kaboat.launch.py dock:=r
+
+# 터미널 3 — 배 풀기 (월드가 뜬 뒤 한 번)
+export GZ_PARTITION=hy1
+gz topic -t /vrx/release -m gz.msgs.Empty -p ""
+```
+
+launch 인자 (모두 기본값이 있어 `dock` 만 주면 된다)
+
+| 인자 | 기본 | 뜻 |
+|---|---|---|
+| `dock` | (빈칸 → 초록 원) | 도킹 목표 표식. `r` 빨강 세모(동) · `g` 초록 원(가운데) · `b` 파랑 네모(서) |
+| `mode` | `-1` | Simulink 가 `/usv/cmd/operation_mode` 를 내기 전까지 쓸 모드. `-1` = 대기 |
+| `search_color` | `red` | 탐색 첫 색. 실행 중에는 Simulink 가 `/usv/cmd/search_color` 로 빨강 → 초록 → 노랑을 차례로 바꾼다 |
+| `ca` | `rw` | 장애물 구간 계획기. `rw` = rolling window A*, `arc` = 원본 아크 회피 |
+| `adaptive_roi` | `true` | 부표 라이다 ROI 를 배 롤·피치에 맞춰 기울임 |
+| `jev` | `true` | Jev 감독 노드 (관찰 전용, 제어에 안 끼어듦). `OPENROUTER_API_KEY` 가 없으면 상태만 기록 |
+| `trap_test` | `false` | 시험 전용 갇힘 주입. 임무 실행에서는 `false` |
+
+- launch 가 `PYTHONNOUSERSITE=1` 과 `PYTHONPATH=~/capstone_ws/pylib` 를 스스로 건다 (0-3, 0-4 참고)
+- launch 가 RViz 용 정적 TF(`map → world_enu`, `wamv/base_link → wamv/wamv/base_link`)를 낸다. RViz 고정 좌표계는 `map`
+
+### 2-3. MATLAB / Simulink 쪽 (Windows)
+
+이 저장소의 `matlab_scripts_and_model/` 폴더 하나를 받아 MATLAB 현재 폴더로 둔다.
+
+| 파일 | 하는 일 |
+|---|---|
+| `term_project_script_1.m` | **먼저 실행.** WP · 유도 · 제어 · DP · 탐색 · 도킹 파라미터, `ROS_DOMAIN_ID=11` 설정, GCS 창 열기, 모델을 메모리에 올려 실시간 페이싱(0.8) 켜기 |
+| `term_project_simulink_1.slx` | 제어 모델. Stateflow 임무 전환 · 유도 · 제어 · 추력 배분 · ROS 2 송수신 |
+| `TP_gcs/` | GCS 위성지도 모니터링 (`gcs_init` · `gcs_update` · `gcs_finish` · `gcs_world`). 스크립트가 `addpath` 로 붙인다 |
+
+1. `term_project_script_1.m` 실행 → GCS 창이 뜨고 모델이 메모리에 올라간다
+2. `term_project_simulink_1.slx` 를 열어 **Run** (스크립트를 다시 돌리지 말 것: 페이싱 설정은 저장하지 않고 메모리에만 걸어 둔다). 정지 시간은 스크립트의 `T_run`(600 s), 임무가 끝나면 `stop_hold`(10 s) 뒤 스스로 멈춘다
+3. 끝나면 GCS 요약이 명령 창에 찍히고 `TP_gcs/logs/gcs_<날짜시각>.png/.mat` 가 저장된다
+
+- GCS 배경 위성지도는 인터넷에서 받는다 (`geobasemap`). 오프라인이면 지도 없이 항적만 그린다
+- `matlab -batch` 로 돌리면 `gcs_on = 0` 이 되어 GCS 창을 띄우지 않는다
+- Simulink 가 토픽을 못 보면 먼저 WSL 에서 `ros2 topic list --no-daemon | grep ground_truth` 로 월드 쪽을 확인한다. 새 MATLAB 세션에서 토픽이 보이기까지 5~10 s 걸린다
+
+### 2-4. 끝내기 · 다시 돌리기
+
+```bash
+# 추력 0 — VRX 추진기는 마지막 명령을 계속 유지하므로 gz 로 직접 0 을 보낸다
+export GZ_PARTITION=hy1
+for s in left right bow; do gz topic -t /wamv/thrusters/$s/thrust -m gz.msgs.Double -p 'data: 0'; done
+# 전부 정리 — KABOAT 스택 → 정적 TF → 가제보 · 브리지 → 공유메모리 잔재
+pkill -INT -f 'ros2 launch kaboat_vrx_bridge'; sleep 3
+pkill -f 'capstone_ws/install/.*/lib/'                 # launch 가 남긴 자식 노드
+pkill -f 'tf2_ros/static_transform_publisher'
+bash ~/capstone_ws/src/term_project/TP_vrx_lite/stop_vrx.sh
+pkill -f 'ros_gz_bridge/parameter_bridge'
+fastdds shm clean
+```
+
+- **시도할 때마다 터미널 2 의 launch 를 다시 띄운다.** 부표 노드가 지난 시도의 통과 수를 들고 있어 게이트를 건너뛴다. 월드를 다시 띄웠으면 반드시
+- 다시 띄우기 전에 `ps aux | grep vrx_kaboat` 로 스택이 하나도 안 남았는지 확인한다. 두 개가 겹치면 모드가 번갈아 바뀐다
+- 다시 띄운 뒤 ground truth 오도메트리가 안 나오면 월드부터 다시 띄운다
 - 디버그 영상: `ros2 run rqt_image_view rqt_image_view` → `/buoy/overlay_image/compressed`, `/docking/shape_overlay/compressed`
 
 ## 3. Simulink 와의 계약 — 9주차 `W09_1_vrx.slx` 와 같은 통신 구조
