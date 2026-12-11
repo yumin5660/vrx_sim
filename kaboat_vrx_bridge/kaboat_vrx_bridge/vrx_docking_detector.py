@@ -3,7 +3,7 @@
 원본: ugv_docking_pkg/docking_3bay_pc2_ransac_flight_ver2.DockingDetectorPC2Ransac
   (안쪽 벽 RANSAC → 벽 방향 깊이 프로파일 → 파인 구간 = 베이 → 스무딩 → 잠금 → /fmu/in/docking_test_param)
 
-감싸서 바꾸는 것 넷 (4: RViz 마커 시각을 점군 시각으로 — 2026-12-04)
+감싸서 바꾸는 것 다섯 (4: RViz 마커 시각을 점군 시각으로 — 2026-12-04, 5: 격벽 높이를 4번째로 높은 구간으로 — 2026-12-12)
   1) 목표 베이 번호를 파라미터(bay.target_idx, 시작 때 고정)가 아니라
      /docking/target_bay_idx (표식 검출기) 에서 받는다. 번호를 모르면(-1) 검출을 미룬다.
      원본도 '이거 아님!!!' 주석으로 같은 연결을 예고해 두었다.
@@ -113,7 +113,11 @@ class VrxDockingDetector(DockingDetectorPC2Ransac):
         if okb.sum() < 8: return bays
 
         # 3) 포켓(낮음) vs 격벽(높음)
+        # [VRX] 격벽 높이 = 90백분위만 쓰면 격벽 구간이 전체의 10% 안팎일 때 바닥 쪽으로 끌려 내려간다
+        #   (2026-12-12 README 시연: 900점 고정 점군에서 깊이 1.13 < 1.5 로 3분 넘게 못 찾음).
+        #   베이 3개면 격벽은 4개 → '4번째로 높은 구간' 은 격벽 높이를 보장한다
         tip = np.nanpercentile(prof, 90); base = np.nanpercentile(prof, 10)
+        if okb.sum() >= 4: tip = max(tip, float(np.sort(prof[okb])[-4]))
         depth = tip - base
         if depth < self.pocket_depth_min: return bays
         # [VRX] 양 끝 사이의 빈 구간 = 격벽 그림자 → 안쪽 벽 깊이(base)로 메움
