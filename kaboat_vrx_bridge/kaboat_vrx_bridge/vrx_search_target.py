@@ -22,6 +22,14 @@ Simulink Loitering(SL mode 4 = ROS operation_mode 2)이 이 값으로 반경 5 m
      그 방위를 포함하는 가장 가까운 묶음. 폭 ≤ max_width_m (도크 벽 · 경계 로프 거름), 점 ≥ min_points
      (수면 고리: 맨 아래 빔이 7.7 m 에서 수면을 때림 → z_min 0.3 으로 거름)
   3) 월드 NED 로 바꿔 쌓고, 최근 hit 들의 중앙값에서 lock_radius_m 안인 것이 need_hits 개면 잠금
+  4) (2026-12-11, M19) 덩어리가 물에 떠 있는가 — M19 에서 도킹 초록 동그라미 표식(판 아래끝 수면 위 2.1 m)을
+     비스듬히 본 가는 조각이 세로비를 통과해, 도킹 칸막이 끝을 초록 부표로 잠가 벽에 박혔다
+     a) 아랫변이 수평선(cy) 아래 — 카메라가 수면 위 ~1.5 m 라 떠 있는 부표의 아랫변은 거리와 무관하게 수평선 아래.
+        표식판은 카메라보다 높아 늘 위. 실측: 부표 +7~+95 px, 오검출 −18~−29 px → horizon_tol_px 8
+     b) 라이다 거리 d 에서 기대 높이 fy·2.0/d 대비 덩어리 높이 ≥ h_ratio_min — 부표 0.91~1.09, 오검출 0.23~0.45
+     a 는 카메라 단서(valid 0.5)에도 적용, b 는 라이다가 맞혔을 때만. 탐침: TP_test/search_blob_probe.py
+     c) 카메라 단서는 같은 월드 방위(±hint_bearing_tol_deg)로 hint_persist_s 이상 이어져야 냄 — 출렁임·순간 튐 거름
+        재현 시험: TP_test/search_m19_repro.sh
   이런 것과 헷갈리지 않게: 도킹 표식(빨강·초록, 넓은 벽 위), 1구간 게이트 구형 부표(빨강·초록, 세로비 1),
   주황 기둥·링, 노란 경계 로프(낮음), 장애물 진입 게이트(30 m 넘게 떨어짐)
 """
@@ -79,7 +87,9 @@ class SearchTarget(Node):
              'hint_dist_m': 15.0, 'hint_timeout_s': 1.5,
              'cluster_gap_m': 0.6, 'max_width_m': 1.6, 'min_points': 3, 'bearing_tol_deg': 4.0,
              'lidar_offset_x_m': 0.70, 'radius_push_m': 0.6,
-             'need_hits': 5, 'lock_radius_m': 1.5, 'max_hits': 40, 'rate_hz': 5.0}
+             'need_hits': 5, 'lock_radius_m': 1.5, 'max_hits': 40, 'rate_hz': 5.0,
+             'horizon_tol_px': 8.0, 'buoy_height_m': 2.0, 'h_ratio_min': 0.6,
+             'hint_persist_s': 0.8, 'hint_bearing_tol_deg': 5.0}
         for k, v in P.items():
             self.declare_parameter(k, v)
         self.p = {k: self.get_parameter(k).value for k in P}
@@ -110,6 +120,8 @@ class SearchTarget(Node):
         self.hdg = None
         self.cloud = None
         self.hits = []            # 월드 NED (N, E)
+        self.n_rej_hor = 0; self.n_rej_h = 0; self.t_rej_log = 0.0
+        self.hint_cand = None     # (월드 방위, 처음 본 시각)
         self.lock = None          # (N, E)
         self.hint = None          # 카메라만 본 방위로 hint_dist_m 앞 (N, E)
         self.t_hint = 0.0
@@ -132,6 +144,7 @@ class SearchTarget(Node):
         self.color = name
         self.dir = -1.0 if name == 'yellow' else 1.0
         self.hits, self.lock, self.hint = [], None, None
+        self.hint_cand = None
         self.get_logger().info(f'다음 색 {name} (dir {self.dir:+.0f}) — 잠금 초기화')
 
     def cb_mode(self, m):
@@ -161,8 +174,12 @@ class SearchTarget(Node):
         for i in range(1, k):
             a, w, h = st[i, cv2.CC_STAT_AREA], st[i, cv2.CC_STAT_WIDTH], st[i, cv2.CC_STAT_HEIGHT]
             if a >= self.p['min_area_px'] and h >= self.p['min_aspect'] * w:
-                out.append((a, math.atan2(self.cx - cen[i][0], self.fx)))
-        return [b for _, b in sorted(out, reverse=True)]
+                bottom = st[i, cv2.CC_STAT_TOP] + h
+                if bottom < m.height / 2.0 - self.p['horizon_tol_px']:
+                    self.n_rej_hor += 1                     # 4a: 수평선 위에 뜬 덩어리 (표식판 등)
+                    continue
+                out.append((a, math.atan2(self.cx - cen[i][0], self.fx), h))
+        return [(b, h) for _, b, h in sorted(out, reverse=True)]
 
     # ── 라이다: 그 방위의 좁은 묶음 → 라이다 프레임 중심 ──────────────────────
     def lidar_at(self, brg):
@@ -210,13 +227,23 @@ class SearchTarget(Node):
         bl = self.blobs(m)
         if bl and self.lock is None:
             # 접근 단서: 가장 큰 덩어리 방위로 hint_dist_m 앞 점 (라이다가 아직 못 맞히는 먼 부표 — 42 m 초록)
-            h = self.hdg - bl[0]                              # NED 방위 (좌 + 방위를 빼야 CW+)
-            d = self.p['hint_dist_m']
-            self.hint = (self.pos[0] + d * math.cos(h), self.pos[1] + d * math.sin(h))
-            self.t_hint = self.get_clock().now().nanoseconds * 1e-9
-        for brg in bl:
+            h = self.hdg - bl[0][0]                           # NED 방위 (좌 + 방위를 빼야 CW+)
+            now = self.get_clock().now().nanoseconds * 1e-9
+            c = self.hint_cand
+            if c is None or abs(math.atan2(math.sin(h - c[0]), math.cos(h - c[0]))) > \
+                    math.radians(self.p['hint_bearing_tol_deg']):
+                self.hint_cand = (h, now)                     # 새 방위 — 다시 셈
+            elif now - c[1] >= self.p['hint_persist_s']:
+                d = self.p['hint_dist_m']
+                self.hint = (self.pos[0] + d * math.cos(h), self.pos[1] + d * math.sin(h))
+                self.t_hint = now
+        for brg, hpx in bl:
             c = self.lidar_at(brg)
             if c is None:
+                continue
+            d = float(np.hypot(*c)) - self.p['radius_push_m']       # 보이는 면까지
+            if d > 0 and hpx < self.p['h_ratio_min'] * self.fx * self.p['buoy_height_m'] / d:
+                self.n_rej_h += 1                                    # 4b: 그 거리의 2 m 원통보다 너무 작음
                 continue
             w = self.to_world(c)
             if self.lock is not None and math.hypot(w[0] - self.lock[0], w[1] - self.lock[1]) > 3.0:
@@ -225,6 +252,10 @@ class SearchTarget(Node):
             break
 
     def tick(self):
+        now = self.get_clock().now().nanoseconds * 1e-9
+        if self.active and (self.n_rej_hor or self.n_rej_h) and now - self.t_rej_log > 5.0:
+            self.get_logger().info(f'{self.color} 덩어리 거름: 수평선 위 {self.n_rej_hor}, 높이 부족 {self.n_rej_h} (5 s)')
+            self.n_rej_hor = 0; self.n_rej_h = 0; self.t_rej_log = now
         valid = 0.0
         if self.active and self.hits:
             H = np.array(self.hits)
