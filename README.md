@@ -153,7 +153,7 @@ launch 인자 (모두 기본값이 있어 `dock` 만 주면 된다)
 | `term_project_script_1.m` | **먼저 실행.** WP · 유도 · 제어 · DP · 탐색 · 도킹 파라미터, `ROS_DOMAIN_ID=11` 설정, GCS 창 열기, 모델을 메모리에 올려 실시간 페이싱(0.8) 켜기 |
 | `term_project_simulink_1.slx` | 제어 모델. Stateflow 임무 전환 · 유도 · 제어 · 추력 배분 · ROS 2 송수신 |
 | `TP_gcs/` | GCS — 위성지도 항적 · 선수 방향 · Stateflow 상태 · 게이트/접촉 집계 + **실시간 제어 플롯 4 종**(헤딩 ψ_cmd vs ψ · 전진 u · 횡속 v · DP 위치, 제목에 RMS — `gcs_ctrl_rms`). 스크립트가 `addpath` 로 붙인다. `apply_gcs*.m` 은 모델에 GCS 블록을 넣은 재현 스크립트 |
-| `TP_ppt/` | `self_score.m` — GCS 기록(.mat)으로 자체 채점표 그림(`self_score.png`, PPT 마지막 장)을 만든다: `self_score('TP_gcs/logs/gcs_<날짜시각>.mat', 'TP_ppt/self_score.png')` |
+| `TP_ppt/` | `self_score.m` — GCS 기록(.mat)으로 자체 채점표 그림(`self_score.png`, PPT 마지막 장)을 만든다: `self_score('TP_gcs/logs/gcs_<날짜시각>.mat', 'TP_ppt/self_score.png')`. `jev_compare_table.m` — 부록 비교표 그림 `jev_compare.png` (Jev 갇힘 판단 대 규칙 판정, 가산점 미신청). 숫자는 `jev/*.py` 로 감독 노드 기록 `~/capstone_ws/logs/jev/*.csv` 에서 뽑음 |
 
 1. `term_project_script_1.m` 실행 → GCS 창이 뜨고 모델이 메모리에 올라간다
 2. `term_project_simulink_1.slx` 를 열어 **Run** (스크립트를 다시 돌리지 말 것: 페이싱 설정은 저장하지 않고 메모리에만 걸어 둔다). 정지 시간은 스크립트의 `T_run`(600 s), 임무가 끝나면 `stop_hold`(10 s) 뒤 스스로 멈춘다
